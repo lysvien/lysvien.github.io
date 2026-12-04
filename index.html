@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lysvien</title>
+  <link rel="icon" href="https://github.com/Lysvien.png" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: #040a16;
+      color: #e6edf3;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow-x: hidden;
+    }
+    #ocean-bg-host {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      overflow: hidden;
+    }
+    #ocean-bg-host svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .surface-layer {
+      position: relative;
+      z-index: 10;
+      min-height: 100vh;
+      pointer-events: none;
+    }
+    .interactive-el {
+      pointer-events: auto;
+    }
+    .water-glass {
+      background: rgba(8, 18, 34, 0.24);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(186, 220, 255, 0.13);
+      box-shadow: 0 12px 32px rgba(2, 8, 20, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: border-color 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .water-glass:hover {
+      background: rgba(14, 30, 54, 0.36);
+      border-color: rgba(186, 220, 255, 0.28);
+      box-shadow: 0 16px 38px rgba(2, 8, 20, 0.46), 0 0 20px rgba(138, 184, 255, 0.10);
+    }
+    @keyframes gentleFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .buoy-soft { animation: gentleFloat 8.4s ease-in-out infinite; }
+    .buoy-soft-delay { animation: gentleFloat 9.2s ease-in-out 1.4s infinite; }
+
+    #contrib-grid {
+      display: grid;
+      grid-template-columns: repeat(52, minmax(0, 1fr));
+      gap: 3px;
+      width: 100%;
+    }
+    .contrib-col {
+      display: grid;
+      grid-template-rows: repeat(7, minmax(0, 1fr));
+      gap: 3px;
+    }
+    .contrib-cell {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 2px;
+      transition: transform 0.16s ease, filter 0.16s ease;
+    }
+    .contrib-cell:hover {
+      transform: scale(1.3);
+      filter: brightness(1.35);
+      z-index: 2;
+    }
+    .lv-0 { background: rgba(186, 220, 255, 0.07); }
+    .lv-1 { background: rgba(16, 185, 129, 0.26); }
+    .lv-2 { background: rgba(16, 185, 129, 0.48); }
+    .lv-3 { background: rgba(52, 211, 153, 0.72); box-shadow: 0 0 5px rgba(52, 211, 153, 0.25); }
+    .lv-4 { background: rgba(110, 231, 183, 0.94); box-shadow: 0 0 8px rgba(110, 231, 183, 0.45); }
+
+    .pill-btn.active {
+      background: rgba(125, 180, 240, 0.24);
+      border-color: rgba(168, 209, 255, 0.55);
+      color: #ffffff;
+    }
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .ui-fade {
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+    .ui-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(10px);
+    }
+  </style>
+</head>
+<body>
+  <div id="ocean-bg-host"></div>
+
+  <!-- Discreet Top-Right Atmosphere Control -->
+  <div class="fixed top-4 right-4 z-30 flex flex-col items-end gap-2">
+    <div class="flex items-center gap-2">
+      <button type="button" id="toggle-pure-sea" class="water-glass px-3 py-1.5 rounded-full text-[11px] text-slate-300/85 hover:text-white cursor-pointer tracking-wider">
+        纯看海
+      </button>
+      <button type="button" id="toggle-env-panel" class="water-glass px-3 py-1.5 rounded-full text-[11px] text-slate-300/85 hover:text-white cursor-pointer font-mono">
+        <span id="env-status-label">深夜 · 晴朗</span>
+      </button>
+    </div>
+
+    <div id="env-panel" class="hidden water-glass rounded-xl p-3.5 w-64 space-y-3 text-xs">
+      <div class="space-y-1.5">
+        <div class="text-[10px] uppercase tracking-widest text-slate-400">时段</div>
+        <div class="grid grid-cols-3 gap-1.5" id="period-btns">
+          <button type="button" data-period="dawn" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">拂晓</button>
+          <button type="button" data-period="morning" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">清昼</button>
+          <button type="button" data-period="afternoon" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">午后</button>
+          <button type="button" data-period="dusk" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">暮色</button>
+          <button type="button" data-period="blue_hour" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">蓝调</button>
+          <button type="button" data-period="night" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">深夜</button>
+        </div>
+      </div>
+      <div class="space-y-1.5">
+        <div class="text-[10px] uppercase tracking-widest text-slate-400">海况</div>
+        <div class="grid grid-cols-3 gap-1.5" id="weather-btns">
+          <button type="button" data-weather="clear" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">晴朗</button>
+          <button type="button" data-weather="mist" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">海雾</button>
+          <button type="button" data-weather="drizzle" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">微雨</button>
+          <button type="button" data-weather="overcast" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">阴云</button>
+          <button type="button" data-weather="storm" class="pill-btn px-2 py-1 rounded-md border border-white/10 text-slate-300 cursor-pointer">远雷</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Profile Ensemble -->
+  <main id="floating-ui" class="surface-layer ui-fade flex flex-col justify-end pb-8 sm:pb-10 px-4 sm:px-8">
+    <div class="h-[48vh] min-h-[260px] w-full shrink-0"></div>
+
+    <div class="max-w-3xl w-full mx-auto space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center buoy-soft">
+        <!-- Floating Avatar -->
+        <a id="profile-link" href="https://github.com/Lysvien" target="_blank" rel="noopener noreferrer" class="interactive-el md:col-span-4 group flex items-center gap-3.5 no-underline">
+          <div class="relative shrink-0">
+            <div class="absolute -inset-1.5 rounded-full bg-sky-300/15 blur-md group-hover:bg-sky-300/30 transition"></div>
+            <img id="profile-avatar" src="https://github.com/Lysvien.png" alt="Lysvien" class="relative w-16 h-16 rounded-full object-cover border border-white/25 shadow-xl" />
+          </div>
+          <div class="min-w-0">
+            <div id="profile-login" class="text-lg font-medium tracking-wider text-slate-100/95 group-hover:text-white transition truncate">Lysvien</div>
+            <div class="text-[11px] font-mono text-slate-300/55 tracking-wider mt-0.5 truncate">github.com/Lysvien</div>
+          </div>
+        </a>
+
+        <!-- Floating Repositories -->
+        <div id="repo-cards" class="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- Floating Bioluminescent Contribution Squares -->
+      <div class="interactive-el buoy-soft-delay water-glass rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span id="contrib-tooltip" class="text-[11px] font-mono text-emerald-200/75 tracking-wide truncate">近一年提交轨迹 · 悬停查看</span>
+          <button type="button" id="open-bottle-shortcut" class="text-[11px] text-slate-300/65 hover:text-slate-100 transition cursor-pointer shrink-0 tracking-wider">
+            打捞远处漂流瓶 ↗
+          </button>
+        </div>
+        <div id="contrib-grid"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Quiet Anonymous Drift Bottle Modal -->
+  <div id="modal-bottle" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="water-glass rounded-2xl max-w-md w-full p-6 space-y-5" style="background: rgba(10, 18, 32, 0.88);">
+      <div class="flex items-center justify-between">
+        <span id="bottle-meta" class="text-[11px] font-mono text-slate-400 tracking-widest"></span>
+        <button type="button" id="close-modal" class="text-slate-400 hover:text-white text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <div id="bottle-lines" class="space-y-2.5 text-sm text-slate-200/92 leading-relaxed"></div>
+      <div class="pt-3 border-t border-white/10 space-y-3">
+        <textarea id="input-msg" rows="2" maxlength="120" placeholder="写下一句匿名的话（可选加 [lock:7d] 设为时间胶囊）..." class="w-full rounded-lg p-3 text-xs bg-black/30 border border-white/15 text-slate-100 focus:outline-none focus:border-sky-400/50"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" id="btn-relay" class="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 border border-white/15 hover:border-white/35 cursor-pointer">续写放回</button>
+          <button type="button" id="btn-throw" class="px-4 py-1.5 rounded-lg text-xs font-medium text-white bg-sky-600/75 hover:bg-sky-500/85 cursor-pointer">投新瓶 · 换一只</button>
+        </div>
+        <p class="text-[10px] text-slate-400/80 m-0">点击后将跳转到 GitHub 匿名投递，处理完成后自动清除记录。</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 translate-y-3 opacity-0 pointer-events-none z-50 px-4 py-2 rounded-full text-xs font-medium text-slate-100 bg-slate-900/90 border border-white/15 shadow-lg"></div>
+
+  <script>
+    const REPO_ISSUES_URL = 'https://github.com/Lysvien/lysvien.github.io/issues/new';
+
+    const PERIODS = {
+      dawn: {
+        name: '拂晓',
+        sky0: '#172342', sky1: '#484569', sky2: '#a67579', sky3: '#ebbfa0',
+        horizonGlow: '#f7d4b2', orb: '#fff4d6', orbGlow: '#ffc894',
+        orbX: 830, orbY: 235, orbR: 22, isNight: false,
+        waterMid: '#344663', waterDeep: '#182438', waterAbyss: '#0c1424',
+        bottleSil: '#152136', bottleEdge: '#ebd0b7', corkTint: '#5e4b45',
+        starsOp: 0.24, hazeOp: 0.62
+      },
+      morning: {
+        name: '清昼',
+        sky0: '#235fa8', sky1: '#4c92cf', sky2: '#8dc2e8', sky3: '#d4ebfa',
+        horizonGlow: '#ebf7ff', orb: '#fffbe6', orbGlow: '#ffe9a8',
+        orbX: 860, orbY: 132, orbR: 20, isNight: false,
+        waterMid: '#275f8f', waterDeep: '#14395c', waterAbyss: '#0a2138',
+        bottleSil: '#13324d', bottleEdge: '#d9f0ff', corkTint: '#594c42',
+        starsOp: 0.0, hazeOp: 0.48
+      },
+      afternoon: {
+        name: '午后',
+        sky0: '#3b76b0', sky1: '#6ca2cf', sky2: '#aacce3', sky3: '#e6eef2',
+        horizonGlow: '#f5f8fa', orb: '#fffdf2', orbGlow: '#fff0c4',
+        orbX: 790, orbY: 112, orbR: 20, isNight: false,
+        waterMid: '#35668c', waterDeep: '#1b3e59', waterAbyss: '#0e2436',
+        bottleSil: '#19364d', bottleEdge: '#e6f2fa', corkTint: '#615449',
+        starsOp: 0.0, hazeOp: 0.45
+      },
+      dusk: {
+        name: '暮色',
+        sky0: '#16112e', sky1: '#422548', sky2: '#964557', sky3: '#e69268',
+        horizonGlow: '#ffb98a', orb: '#ffe7ad', orbGlow: '#ff8a63',
+        orbX: 820, orbY: 226, orbR: 24, isNight: false,
+        waterMid: '#2a1e3d', waterDeep: '#140f26', waterAbyss: '#0c0918',
+        bottleSil: '#1e1429', bottleEdge: '#f0baa0', corkTint: '#593d3b',
+        starsOp: 0.35, hazeOp: 0.58
+      },
+      blue_hour: {
+        name: '蓝调',
+        sky0: '#070f26', sky1: '#10224a', sky2: '#1f3d70', sky3: '#3d598a',
+        horizonGlow: '#8fb5e8', orb: '#f4f1d6', orbGlow: '#9bc2ff',
+        orbX: 850, orbY: 168, orbR: 22, isNight: true,
+        waterMid: '#12284a', waterDeep: '#09172e', waterAbyss: '#050d1c',
+        bottleSil: '#0c1d36', bottleEdge: '#a8ccf2', corkTint: '#4e474a',
+        starsOp: 0.62, hazeOp: 0.55
+      },
+      night: {
+        name: '深夜',
+        sky0: '#040814', sky1: '#0a162e', sky2: '#142c50', sky3: '#1f426b',
+        horizonGlow: '#7db4f0', orb: '#f6f3dc', orbGlow: '#8ab8ff',
+        orbX: 850, orbY: 152, orbR: 24, isNight: true,
+        waterMid: '#0d203d', waterDeep: '#061122', waterAbyss: '#040a16',
+        bottleSil: '#09182b', bottleEdge: '#9fc5ed', corkTint: '#4f4645',
+        starsOp: 0.85, hazeOp: 0.52
+      }
+    };
+
+    const WEATHER_NAMES = {
+      clear: '晴朗', mist: '海雾', drizzle: '微雨', overcast: '阴云', storm: '远雷'
+    };
+
+    const LANG_COLORS = {
+      Python: '#38bdf8',
+      JavaScript: '#facc15',
+      TypeScript: '#60a5fa',
+      HTML: '#fb923c',
+      CSS: '#a78bfa',
+      Rust: '#f97316',
+      Go: '#22d3ee',
+      'C++': '#f472b6',
+      C: '#94a3b8'
+    };
+
+    function detectPeriod() {
+      const now = new Date();
+      const h = now.getHours() + now.getMinutes() / 60;
+      if (h >= 5 && h < 7) return 'dawn';
+      if (h >= 7 && h < 11.5) return 'morning';
+      if (h >= 11.5 && h < 16.5) return 'afternoon';
+      if (h >= 16.5 && h < 19) return 'dusk';
+      if (h >= 19 && h < 21) return 'blue_hour';
+      return 'night';
+    }
+
+    function getLunarPhase() {
+      const knownNewMoon = Date.UTC(2000, 0, 6, 18, 14, 0);
+      const days = (Date.now() - knownNewMoon) / 86400000;
+      const synodic = 29.53058867;
+      return ((days % synodic) + synodic) % synodic / synodic;
+    }
+
+    const appState = {
+      period: detectPeriod(),
+      weather: 'clear',
+      pureSea: false,
+      currentBottle: {
+        id: '003',
+        days: 38,
+        lines: [
+          '这是一只从去年秋天出发的瓶子，想看看它能漂多远。',
+          '愿下一个捞到它的人，今晚的风刚好温和。'
+        ]
+      }
+    };
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderLunarOrb(p, orbOp) {
+      if (!p.isNight) {
+        return `<circle cx="${p.orbX}" cy="${p.orbY}" r="${p.orbR}" fill="${p.orb}" opacity="${orbOp.toFixed(2)}" />`;
+      }
+      const phase = getLunarPhase();
+      const illum = 1 - Math.abs(phase - 0.5) * 2;
+      if (illum >= 0.92) {
+        return `<circle cx="${p.orbX}" cy="${p.orbY}" r="${p.orbR}" fill="${p.orb}" opacity="${orbOp.toFixed(2)}" />`;
+      }
+      if (illum <= 0.08) {
+        return `<circle cx="${p.orbX}" cy="${p.orbY}" r="${p.orbR}" fill="${p.orb}" opacity="${(orbOp * 0.14).toFixed(2)}" />`;
+      }
+      const dir = phase < 0.5 ? -1 : 1;
+      const offset = dir * (illum * 2 * p.orbR);
+      return `
+        <g opacity="${orbOp.toFixed(2)}">
+          <mask id="lunarMask">
+            <rect x="${p.orbX - p.orbR - 6}" y="${p.orbY - p.orbR - 6}" width="${(p.orbR + 6) * 2}" height="${(p.orbR + 6) * 2}" fill="#ffffff" />
+            <circle cx="${(p.orbX + offset).toFixed(1)}" cy="${p.orbY}" r="${(p.orbR * 1.02).toFixed(1)}" fill="#000000" />
+          </mask>
+          <circle cx="${p.orbX}" cy="${p.orbY}" r="${p.orbR}" fill="${p.orb}" mask="url(#lunarMask)" />
+        </g>`;
+    }
+
+    function renderSvgOcean() {
+      const p = PERIODS[appState.period] || PERIODS.night;
+      const w = appState.weather;
+
+      let orbOp = 0.95, glowOp = 1.0, starsOp = p.starsOp, hazeOp = p.hazeOp;
+      let mistOp = 0.15, bottleOp = 0.84, scaleLo = 16, scaleHi = 25, rippleDur = 16;
+      let skyWeather = '', waterWeather = '';
+
+      if (w === 'mist') {
+        orbOp = 0.62; glowOp = 0.72; starsOp *= 0.35; hazeOp = 0.85; mistOp = 0.34; bottleOp = 0.54; scaleLo = 12; scaleHi = 18;
+      } else if (w === 'overcast') {
+        orbOp = 0.22; glowOp = 0.45; starsOp = 0; hazeOp = 0.92; mistOp = 0.22;
+        skyWeather = `<rect x="0" y="0" width="1280" height="310" fill="${p.sky1}" opacity="0.34" />`;
+      } else if (w === 'drizzle') {
+        orbOp = 0.35; glowOp = 0.52; starsOp = 0; hazeOp = 0.82; mistOp = 0.24; scaleLo = 18; scaleHi = 28; rippleDur = 12;
+        const drops = [];
+        for (let i = 0; i < 24; i++) {
+          const x = 40 + i * 52;
+          const dur = (1.6 + (i % 5) * 0.22).toFixed(2);
+          const begin = ((i * 0.37) % 1.8).toFixed(2);
+          const y0 = -40 - (i % 4) * 20;
+          drops.push(`<line x1="${x}" y1="${y0}" x2="${x - 12}" y2="${y0 + 32}" stroke="${p.bottleEdge}" stroke-width="0.7" opacity="0.22"><animateTransform attributeName="transform" type="translate" dur="${dur}s" begin="${begin}s" values="0,0; -56,360" repeatCount="indefinite" /></line>`);
+        }
+        skyWeather = `<g opacity="0.85">${drops.join('')}</g>`;
+        const rings = [[240, 390], [540, 445], [760, 375], [980, 460], [360, 510]].map(([rx, ry], idx) => `
+          <ellipse cx="${rx}" cy="${ry}" rx="4" ry="1.1" fill="none" stroke="${p.bottleEdge}" stroke-width="0.6">
+            <animate attributeName="rx" dur="${(3.2 + (idx % 3) * 0.7).toFixed(1)}s" begin="${(idx * 0.9).toFixed(1)}s" values="2;22" repeatCount="indefinite" />
+            <animate attributeName="ry" dur="${(3.2 + (idx % 3) * 0.7).toFixed(1)}s" begin="${(idx * 0.9).toFixed(1)}s" values="0.6;4" repeatCount="indefinite" />
+            <animate attributeName="opacity" dur="${(3.2 + (idx % 3) * 0.7).toFixed(1)}s" begin="${(idx * 0.9).toFixed(1)}s" values="0.28;0" repeatCount="indefinite" />
+          </ellipse>`).join('');
+        waterWeather = `<g>${rings}</g>`;
+      } else if (w === 'storm') {
+        orbOp = 0.14; glowOp = 0.32; starsOp = 0; hazeOp = 0.96; mistOp = 0.26; scaleLo = 22; scaleHi = 34; rippleDur = 10;
+        skyWeather = `
+          <rect x="0" y="0" width="1280" height="310" fill="#0b1220" opacity="0.38" />
+          <ellipse cx="420" cy="120" rx="340" ry="100" fill="#dbeafe" opacity="0">
+            <animate attributeName="opacity" dur="17s" values="0;0;0;0.24;0.04;0.16;0;0;0;0;0;0" keyTimes="0;0.58;0.60;0.61;0.62;0.635;0.65;0.75;0.85;0.92;0.96;1" repeatCount="indefinite" />
+          </ellipse>`;
+      }
+
+      const orbSvg = renderLunarOrb(p, orbOp);
+
+      const svg = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${p.sky0}" />
+      <stop offset="40%" stop-color="${p.sky1}" />
+      <stop offset="76%" stop-color="${p.sky2}" />
+      <stop offset="100%" stop-color="${p.sky3}" />
+    </linearGradient>
+    <linearGradient id="waterDepthGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${p.waterMid}" stop-opacity="0.10" />
+      <stop offset="32%" stop-color="${p.waterMid}" stop-opacity="0.44" />
+      <stop offset="68%" stop-color="${p.waterDeep}" stop-opacity="0.86" />
+      <stop offset="100%" stop-color="${p.waterAbyss}" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="horizonMelt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${p.horizonGlow}" stop-opacity="0" />
+      <stop offset="50%" stop-color="${p.horizonGlow}" stop-opacity="${mistOp.toFixed(2)}" />
+      <stop offset="100%" stop-color="${p.horizonGlow}" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="orbGlowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="${p.orbGlow}" stop-opacity="${(0.68 * glowOp).toFixed(2)}" />
+      <stop offset="48%" stop-color="${p.orbGlow}" stop-opacity="${(0.18 * glowOp).toFixed(2)}" />
+      <stop offset="100%" stop-color="${p.orbGlow}" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="skyBreathAura" cx="50%" cy="100%" r="68%">
+      <stop offset="0%" stop-color="${p.horizonGlow}" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="${p.horizonGlow}" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="distantBottleBody" x1="0" y1="0" x2="1" y2="0.4">
+      <stop offset="0%" stop-color="${p.bottleSil}" stop-opacity="0.82" />
+      <stop offset="68%" stop-color="${p.waterMid}" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="${p.bottleEdge}" stop-opacity="0.48" />
+    </linearGradient>
+    <linearGradient id="distantMeniscus" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="${p.bottleEdge}" stop-opacity="0" />
+      <stop offset="50%" stop-color="${p.bottleEdge}" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="${p.bottleEdge}" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="mistFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="38%" stop-color="#ffffff" stop-opacity="0.52" />
+      <stop offset="72%" stop-color="#ffffff" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <mask id="mistMask">
+      <rect x="0" y="0" width="1280" height="310" fill="url(#mistFade)" />
+    </mask>
+    <filter id="skyHaze" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.005 0.018" numOctaves="3" seed="11" result="noise" />
+      <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.11 -0.03" in="noise" />
+    </filter>
+    <filter id="silkyWater" x="-12%" y="-10%" width="124%" height="120%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="1.2 0.28" result="softRefl" />
+      <feTurbulence type="fractalNoise" baseFrequency="0.010 0.18" numOctaves="3" seed="17" result="wave">
+        <animate attributeName="baseFrequency" dur="${rippleDur}s" values="0.008 0.15;0.013 0.22;0.008 0.15" repeatCount="indefinite" />
+      </feTurbulence>
+      <feDisplacementMap in="softRefl" in2="wave" scale="${scaleLo}" xChannelSelector="R" yChannelSelector="G">
+        <animate attributeName="scale" dur="10s" values="${scaleLo};${scaleHi};${scaleLo}" repeatCount="indefinite" />
+      </feDisplacementMap>
+    </filter>
+    <filter id="distantSoft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="0.55" /></filter>
+    <filter id="distantRefl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.4 0.6" /></filter>
+    <clipPath id="skyClip"><rect x="0" y="0" width="1280" height="310" /></clipPath>
+    <clipPath id="waterClip"><rect x="0" y="310" width="1280" height="410" /></clipPath>
+    <clipPath id="peekAbove"><rect x="-30" y="-36" width="60" height="36" /></clipPath>
+    <clipPath id="peekBelow"><rect x="-30" y="0" width="60" height="36" /></clipPath>
+
+    <g id="paddedSky">
+      <rect x="-32" y="-32" width="1344" height="374" fill="url(#skyGrad)" />
+      <ellipse cx="${p.orbX}" cy="310" rx="680" ry="230" fill="url(#skyBreathAura)">
+        <animate attributeName="opacity" dur="9s" values="0.45;1;0.45" repeatCount="indefinite" />
+      </ellipse>
+      <g mask="url(#mistMask)">
+        <rect x="-32" y="0" width="1344" height="310" filter="url(#skyHaze)" opacity="${hazeOp.toFixed(2)}">
+          <animate attributeName="opacity" dur="12s" values="${Math.max(0.2, hazeOp - 0.22).toFixed(2)};${Math.min(0.95, hazeOp + 0.12).toFixed(2)};${Math.max(0.2, hazeOp - 0.22).toFixed(2)}" repeatCount="indefinite" />
+        </rect>
+      </g>
+      <circle cx="${p.orbX}" cy="${p.orbY}" r="130" fill="url(#orbGlowGrad)">
+        <animate attributeName="r" dur="9s" values="116;144;116" repeatCount="indefinite" />
+      </circle>
+      ${orbSvg}
+      <g opacity="${starsOp.toFixed(2)}">
+        <circle cx="140" cy="64" r="1.4" fill="#fff"><animate attributeName="opacity" dur="4.2s" values="0.25;0.95;0.25" repeatCount="indefinite" /></circle>
+        <circle cx="320" cy="102" r="1.1" fill="#e0f2fe"><animate attributeName="opacity" dur="5.1s" values="0.2;0.85;0.2" repeatCount="indefinite" /></circle>
+        <circle cx="520" cy="52" r="1.5" fill="#fff"><animate attributeName="opacity" dur="3.8s" values="0.3;1;0.3" repeatCount="indefinite" /></circle>
+        <circle cx="1040" cy="72" r="1.4" fill="#fef08a"><animate attributeName="opacity" dur="4.6s" values="0.25;0.9;0.25" repeatCount="indefinite" /></circle>
+        <circle cx="1160" cy="118" r="1.1" fill="#fff"><animate attributeName="opacity" dur="5.4s" values="0.2;0.8;0.2" repeatCount="indefinite" /></circle>
+        <circle cx="670" cy="96" r="1.0" fill="#e0f2fe"><animate attributeName="opacity" dur="4.9s" values="0.2;0.9;0.2" repeatCount="indefinite" /></circle>
+      </g>
+    </g>
+
+    <g id="distantBottle">
+      <g transform="rotate(24)">
+        <rect x="-2.4" y="-20" width="4.8" height="5.6" rx="0.9" fill="${p.corkTint}" opacity="0.78" />
+        <path d="M-2.8,-15.5 L-2.4,-7 C-2.4,-3.2 -7.0,-1.0 -7.4,4.5 L-7.4,16 L7.4,16 L7.4,4.5 C7.0,-1.0 2.4,-3.2 2.4,-7 L2.8,-15.5 Z" fill="url(#distantBottleBody)" />
+        <path d="M1.8,-14.2 L1.8,-6.6 C1.8,-2.8 5.8,-0.6 5.9,4.0" fill="none" stroke="${p.bottleEdge}" stroke-opacity="0.54" stroke-width="1.0" stroke-linecap="round" />
+      </g>
+    </g>
+  </defs>
+
+  <rect x="0" y="0" width="1280" height="720" fill="${p.waterAbyss}" />
+  <g clip-path="url(#skyClip)"><use href="#paddedSky" />${skyWeather}</g>
+  <g clip-path="url(#waterClip)">
+    <g transform="translate(0, 620) scale(1, -1)" filter="url(#silkyWater)"><use href="#paddedSky" /></g>
+    <rect x="0" y="310" width="1280" height="410" fill="url(#waterDepthGrad)" />
+    ${waterWeather}
+  </g>
+  <rect x="0" y="286" width="1280" height="48" fill="url(#horizonMelt)">
+    <animate attributeName="opacity" dur="9s" values="0.65;1;0.65" repeatCount="indefinite" />
+  </rect>
+
+  <g id="svg-bottle-hit" transform="translate(435, 396)" style="cursor: pointer;">
+    <circle cx="0" cy="-6" r="28" fill="transparent" />
+    <ellipse cx="0" cy="0.5" rx="14" ry="2.4" fill="none" stroke="${p.bottleEdge}" stroke-width="0.6">
+      <animate attributeName="rx" dur="7.5s" values="10;26" repeatCount="indefinite" />
+      <animate attributeName="ry" dur="7.5s" values="1.6;3.8" repeatCount="indefinite" />
+      <animate attributeName="opacity" dur="7.5s" values="0.22;0" repeatCount="indefinite" />
+    </ellipse>
+    <g>
+      <animateTransform attributeName="transform" type="translate" dur="8.2s" values="0,0.8; 0,-1.8; 0,0.8" repeatCount="indefinite" />
+      <g clip-path="url(#peekBelow)" opacity="0.28" filter="url(#distantRefl)"><g transform="scale(1, -1)"><use href="#distantBottle" /></g></g>
+      <g clip-path="url(#peekAbove)" opacity="${bottleOp.toFixed(2)}" filter="url(#distantSoft)"><use href="#distantBottle" /></g>
+      <line x1="-13" y1="0.3" x2="13" y2="0.3" stroke="url(#distantMeniscus)" stroke-width="1.0" />
+    </g>
+  </g>
+</svg>`;
+
+      document.getElementById('ocean-bg-host').innerHTML = svg;
+      const hitEl = document.getElementById('svg-bottle-hit');
+      if (hitEl) hitEl.addEventListener('click', openBottleModal);
+    }
+
+    function renderRepos(repos) {
+      const host = document.getElementById('repo-cards');
+      const list = (repos && repos.length ? repos : [
+        { name: 'Lysvien', url: 'https://github.com/Lysvien/Lysvien', description: 'GitHub Profile Ocean', language: 'Python', stars: 0, visibility: 'Public' },
+        { name: 'lysvien.github.io', url: 'https://github.com/Lysvien/lysvien.github.io', description: 'Breathing Ocean', language: 'HTML', stars: 0, visibility: 'Public' }
+      ]).slice(0, 2);
+
+      host.innerHTML = list.map(r => {
+        const badge = r.stars > 0
+          ? `<span class="text-[10px] font-mono text-slate-300/65 shrink-0">★ ${r.stars >= 1000 ? (r.stars / 1000).toFixed(1) + 'k' : r.stars}</span>`
+          : `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-slate-300/70 shrink-0">${escapeHtml(r.visibility || 'Public')}</span>`;
+        const dotColor = LANG_COLORS[r.language] || '#38bdf8';
+        return `
+          <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="interactive-el water-glass rounded-xl px-4 py-3.5 flex flex-col justify-between h-full no-underline">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-medium text-slate-100/92 truncate">${escapeHtml(r.full_name && !r.full_name.toLowerCase().startsWith('lysvien/') ? r.full_name : r.name)}</span>
+                ${badge}
+              </div>
+              <p class="text-xs text-slate-300/65 mt-1.5 truncate">${escapeHtml(r.description || '—')}</p>
+            </div>
+            <div class="flex items-center gap-2 mt-3 text-[11px] text-slate-400/80">
+              ${r.language ? `<span class="inline-block w-2 h-2 rounded-full" style="background:${dotColor};"></span><span>${escapeHtml(r.language)}</span>` : '<span>&nbsp;</span>'}
+            </div>
+          </a>`;
+      }).join('');
+    }
+
+    function renderContributions(weeks) {
+      const grid = document.getElementById('contrib-grid');
+      const tooltip = document.getElementById('contrib-tooltip');
+      const frag = document.createDocumentFragment();
+
+      if (weeks && weeks.length > 0) {
+        const padded = weeks.slice(-52);
+        for (const week of padded) {
+          const col = document.createElement('div');
+          col.className = 'contrib-col';
+          for (let i = 0; i < 7; i++) {
+            const day = week[i] || { date: '', count: 0, level: 0 };
+            const cell = document.createElement('div');
+            cell.className = `contrib-cell lv-${Math.min(4, Math.max(0, day.level || 0))}`;
+            if (day.date) {
+              cell.addEventListener('mouseenter', () => {
+                tooltip.textContent = day.count > 0 ? `${day.date} · ${day.count} 次提交` : `${day.date} · 静默`;
+              });
+            }
+            col.appendChild(cell);
+          }
+          frag.appendChild(col);
+        }
+      } else {
+        // Quiet empty 52-week placeholder until first Actions sync runs
+        for (let w = 0; w < 52; w++) {
+          const col = document.createElement('div');
+          col.className = 'contrib-col';
+          for (let d = 0; d < 7; d++) {
+            const cell = document.createElement('div');
+            cell.className = 'contrib-cell lv-0';
+            col.appendChild(cell);
+          }
+          frag.appendChild(col);
+        }
+      }
+      grid.innerHTML = '';
+      grid.appendChild(frag);
+    }
+
+    function updateEnvUI() {
+      document.getElementById('env-status-label').textContent =
+        `${PERIODS[appState.period].name} · ${WEATHER_NAMES[appState.weather] || '晴朗'}`;
+      document.querySelectorAll('#period-btns button').forEach(b => {
+        b.classList.toggle('active', b.dataset.period === appState.period);
+      });
+      document.querySelectorAll('#weather-btns button').forEach(b => {
+        b.classList.toggle('active', b.dataset.weather === appState.weather);
+      });
+    }
+
+    function openBottleModal() {
+      const b = appState.currentBottle;
+      document.getElementById('bottle-meta').textContent = `#${b.id} · ${b.days} DAYS`;
+      document.getElementById('bottle-lines').innerHTML = b.lines.map(l => `<p class="m-0">${escapeHtml(l)}</p>`).join('');
+      document.getElementById('input-msg').value = '';
+      const m = document.getElementById('modal-bottle');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeBottleModal() {
+      const m = document.getElementById('modal-bottle');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-3');
+      el.classList.add('opacity-100', 'translate-y-0');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-3');
+        el.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    async function loadLiveData() {
+      try {
+        const res = await fetch('data/profile.json', { cache: 'no-store' });
+        if (res.ok) {
+          const prof = await res.json();
+          if (prof.avatar_url) document.getElementById('profile-avatar').src = prof.avatar_url;
+          if (prof.login) document.getElementById('profile-login').textContent = prof.login;
+          if (prof.profile_url) document.getElementById('profile-link').href = prof.profile_url;
+          renderRepos(prof.repos);
+          renderContributions(prof.contributions);
+        } else {
+          renderRepos([]);
+          renderContributions([]);
+        }
+      } catch {
+        renderRepos([]);
+        renderContributions([]);
+      }
+
+      try {
+        const res = await fetch('data/ocean.json', { cache: 'no-store' });
+        if (res.ok) {
+          const ocean = await res.json();
+          if (ocean.weather && WEATHER_NAMES[ocean.weather]) {
+            appState.weather = ocean.weather;
+          }
+          const now = Date.now();
+          const unlocked = (ocean.bottles || []).filter(b => new Date(b.unlock_at).getTime() <= now);
+          const cur = unlocked.find(b => b.id === ocean.current_bottle_id) || unlocked[0];
+          if (cur) {
+            const days = Math.max(0, Math.floor((now - new Date(cur.created_at).getTime()) / 86400000));
+            appState.currentBottle = { id: cur.id, days, lines: cur.lines || [] };
+          }
+        }
+      } catch {
+        // Keep graceful defaults
+      }
+      updateEnvUI();
+      renderSvgOcean();
+    }
+
+    document.getElementById('toggle-env-panel').addEventListener('click', () => {
+      document.getElementById('env-panel').classList.toggle('hidden');
+    });
+
+    document.getElementById('toggle-pure-sea').addEventListener('click', (e) => {
+      appState.pureSea = !appState.pureSea;
+      document.getElementById('floating-ui').classList.toggle('ui-hidden', appState.pureSea);
+      e.target.textContent = appState.pureSea ? '显示浮层' : '纯看海';
+    });
+
+    document.querySelectorAll('#period-btns button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        appState.period = btn.dataset.period;
+        updateEnvUI();
+        renderSvgOcean();
+      });
+    });
+
+    document.querySelectorAll('#weather-btns button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        appState.weather = btn.dataset.weather;
+        updateEnvUI();
+        renderSvgOcean();
+      });
+    });
+
+    document.getElementById('open-bottle-shortcut').addEventListener('click', openBottleModal);
+    document.getElementById('close-modal').addEventListener('click', closeBottleModal);
+
+    document.getElementById('btn-relay').addEventListener('click', () => {
+      const txt = document.getElementById('input-msg').value.trim();
+      if (!txt) return showToast('先写下一句话');
+      const url = `${REPO_ISSUES_URL}?title=${encodeURIComponent('bottle:relay:' + appState.currentBottle.id)}&body=${encodeURIComponent(txt)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+
+    document.getElementById('btn-throw').addEventListener('click', () => {
+      const txt = document.getElementById('input-msg').value.trim();
+      if (!txt) return showToast('先写下一句话');
+      const url = `${REPO_ISSUES_URL}?title=${encodeURIComponent('bottle:throw')}&body=${encodeURIComponent(txt)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+
+    updateEnvUI();
+    renderSvgOcean();
+    loadLiveData();
+  </script>
+</body>
+</html>

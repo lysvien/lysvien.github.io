@@ -1,0 +1,94 @@
+name: Ocean Pages Sync
+
+on:
+  schedule:
+    # 每 4 小时自动同步真实仓库/绿方块贡献图，并自然演替海况
+    - cron: '15 */4 * * *'
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      weather:
+        description: '可选：手动指定海况（留空则自然演替）'
+        required: false
+        type: choice
+        options:
+          - ''
+          - clear
+          - mist
+          - overcast
+          - drizzle
+          - storm
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: ocean-pages-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-and-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Process anonymous bottle issue
+        if: github.event_name == 'issues'
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: python3 scripts/sync.py --mode issue
+
+      - name: Sync GitHub profile & evolve weather
+        if: github.event_name != 'issues'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ARGS="--mode sync"
+          if [ -n "${{ inputs.weather }}" ]; then
+            ARGS="$ARGS --weather ${{ inputs.weather }}"
+          fi
+          python3 scripts/sync.py $ARGS
+
+      - name: Commit updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/profile.json data/ocean.json
+          if ! git diff --cached --quiet; then
+            git commit -m "ocean: sync state"
+            git push
+          fi
+
+      - name: Wipe and delete processed issue for strict anonymity
+        if: github.event_name == 'issues'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            try {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                title: 'archived',
+                body: '',
+                state: 'closed'
+              });
+            } catch (e) {
+              core.warning('Failed to wipe issue: ' + e.message);
+            }
+            try {
+              await github.graphql(`
+                mutation($id: ID!) {
+                  deleteIssue(input: { issueId: $id }) {
+                    clientMutationId
+                  }
+                }
+              `, { id: issue.node_id });
+            } catch (e) {
+              core.warning('deleteIssue fallback (wiped & closed): ' + e.message);
+            }
