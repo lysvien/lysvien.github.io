@@ -2,7 +2,7 @@
   "login": "lysvien",
   "avatar_url": "https://avatars.githubusercontent.com/u/102937666?u=ba083f2771845e94b8985ec6b72d67c66e997121&v=4",
   "profile_url": "https://github.com/lysvien",
-  "synced_at": "2026-12-06T01:08:29+08:00",
+  "synced_at": "2026-12-06T09:39:53+08:00",
   "repos": [
     {
       "name": "nonebot2",
@@ -24,43 +24,6 @@
     }
   ],
   "contributions": [
-    [
-      {
-        "date": "2025-12-07",
-        "count": 0,
-        "level": 0
-      },
-      {
-        "date": "2025-12-08",
-        "count": 0,
-        "level": 0
-      },
-      {
-        "date": "2025-12-09",
-        "count": 0,
-        "level": 0
-      },
-      {
-        "date": "2025-12-10",
-        "count": 0,
-        "level": 0
-      },
-      {
-        "date": "2025-12-11",
-        "count": 0,
-        "level": 0
-      },
-      {
-        "date": "2025-12-12",
-        "count": 0,
-        "level": 0
-      },
-      {
-        "date": "2025-12-13",
-        "count": 0,
-        "level": 0
-      }
-    ],
     [
       {
         "date": "2025-12-14",
@@ -1944,6 +1907,13 @@
       },
       {
         "date": "2026-12-05",
+        "count": 0,
+        "level": 0
+      }
+    ],
+    [
+      {
+        "date": "2026-12-06",
         "count": 0,
         "level": 0
       }
