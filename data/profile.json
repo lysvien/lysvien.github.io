@@ -2,7 +2,7 @@
   "login": "lysvien",
   "avatar_url": "https://avatars.githubusercontent.com/u/102937666?u=ba083f2771845e94b8985ec6b72d67c66e997121&v=4",
   "profile_url": "https://github.com/lysvien",
-  "synced_at": "2026-12-14T14:23:13+08:00",
+  "synced_at": "2026-12-15T12:59:25+08:00",
   "repos": [
     {
       "name": "nonebot2",
@@ -10,7 +10,7 @@
       "url": "https://github.com/nonebot/nonebot2",
       "description": "跨平台 Python 异步聊天机器人框架 / Asynchronous multi-platform chatbot framework written in Python",
       "language": "Python",
-      "stars": 7793,
+      "stars": 7794,
       "visibility": "Public"
     },
     {
@@ -1417,7 +1417,7 @@
       {
         "date": "2026-09-10",
         "count": 9,
-        "level": 3
+        "level": 4
       },
       {
         "date": "2026-09-11",
@@ -1607,12 +1607,12 @@
       {
         "date": "2026-10-16",
         "count": 6,
-        "level": 2
+        "level": 3
       },
       {
         "date": "2026-10-17",
         "count": 3,
-        "level": 1
+        "level": 2
       }
     ],
     [
@@ -1660,8 +1660,8 @@
       },
       {
         "date": "2026-10-26",
-        "count": 1,
-        "level": 1
+        "count": 0,
+        "level": 0
       },
       {
         "date": "2026-10-27",
@@ -1860,12 +1860,12 @@
       },
       {
         "date": "2026-12-03",
-        "count": 8,
-        "level": 3
+        "count": 1,
+        "level": 1
       },
       {
         "date": "2026-12-04",
-        "count": 13,
+        "count": 10,
         "level": 4
       },
       {
@@ -1877,7 +1877,7 @@
     [
       {
         "date": "2026-12-06",
-        "count": 6,
+        "count": 3,
         "level": 2
       },
       {
@@ -1919,6 +1919,11 @@
       },
       {
         "date": "2026-12-14",
+        "count": 0,
+        "level": 0
+      },
+      {
+        "date": "2026-12-15",
         "count": 0,
         "level": 0
       }
