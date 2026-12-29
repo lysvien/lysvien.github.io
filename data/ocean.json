@@ -1,6 +1,6 @@
 {
-  "weather": "clear",
-  "weather_updated_at": "2026-12-29T10:55:05+08:00",
+  "weather": "overcast",
+  "weather_updated_at": "2026-12-29T20:24:28+08:00",
   "current_bottle_id": "003",
   "next_id": 4,
   "bottles": [
